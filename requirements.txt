@@ -1,0 +1,6 @@
+playwright
+flask
+apscheduler
+requests
+python-dotenv
+gunicorn

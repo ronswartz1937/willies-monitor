@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Willie's Monitor — Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <div>
+            <h1>WILLIE'S MONITOR</h1>
+            <p class="subtitle">drinkwillies.com stock detection</p>
+        </div>
+        {% if authenticated %}
+        <a class="btn btn-ghost" href="{{ url_for('admin.logout') }}">LOGOUT</a>
+        {% endif %}
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-list">
+        {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {% if not authenticated %}
+    <main class="login-panel">
+        <section class="panel">
+            <h2>ADMIN LOGIN</h2>
+            <form method="post" action="{{ url_for('admin.login') }}" class="stack-form">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password">
+                <button type="submit" class="btn btn-primary">LOGIN</button>
+            </form>
+        </section>
+    </main>
+    {% else %}
+    <main class="dashboard">
+        <section class="panel panel-highlight">
+            <div class="panel-row">
+                <div>
+                    <h2>NOTIFICATIONS</h2>
+                    <p class="status-line">
+                        Status:
+                        <span class="badge {% if notifications_enabled %}badge-on{% else %}badge-off{% endif %}">
+                            {{ 'ENABLED' if notifications_enabled else 'DISABLED' }}
+                        </span>
+                    </p>
+                </div>
+                <form method="post" action="{{ url_for('admin.toggle_notifications') }}">
+                    <button type="submit" class="btn btn-toggle">
+                        {{ 'DISABLE' if notifications_enabled else 'ENABLE' }}
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>ADD RECIPIENT</h2>
+            <form method="post" action="{{ url_for('admin.add_number') }}" class="inline-form">
+                <div class="field">
+                    <label for="phone">Phone (E.164)</label>
+                    <input type="tel" id="phone" name="phone" placeholder="+12155551234" required>
+                </div>
+                <div class="field">
+                    <label for="nickname">Nickname</label>
+                    <input type="text" id="nickname" name="nickname" placeholder="optional">
+                </div>
+                <button type="submit" class="btn btn-primary">ADD + SEND OPT-IN</button>
+            </form>
+        </section>
+
+        <section class="panel">
+            <h2>RECIPIENTS</h2>
+            {% if recipients %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Phone</th>
+                            <th>Nickname</th>
+                            <th>Status</th>
+                            <th>Opted In</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in recipients %}
+                        <tr>
+                            <td class="mono">{{ r.phone_number }}</td>
+                            <td>{{ r.nickname or '—' }}</td>
+                            <td>
+                                <span class="badge badge-{{ r.status }}">{{ r.status|upper }}</span>
+                            </td>
+                            <td class="mono">{{ r.opted_in_at or '—' }}</td>
+                            <td class="actions">
+                                {% if r.status == 'pending' %}
+                                <form method="post" action="{{ url_for('admin.resend_optin', recipient_id=r.id) }}">
+                                    <button type="submit" class="btn btn-small">RESEND</button>
+                                </form>
+                                {% endif %}
+                                {% if r.status in ('active', 'paused') %}
+                                <form method="post" action="{{ url_for('admin.pause_recipient', recipient_id=r.id) }}">
+                                    <button type="submit" class="btn btn-small">
+                                        {{ 'RESUME' if r.status == 'paused' else 'PAUSE' }}
+                                    </button>
+                                </form>
+                                {% endif %}
+                                <form method="post" action="{{ url_for('admin.remove_recipient_route', recipient_id=r.id) }}">
+                                    <button type="submit" class="btn btn-small btn-danger">REMOVE</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No recipients yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <h2>RECENT CHECKS</h2>
+            {% if logs %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Fast</th>
+                            <th>Slow</th>
+                            <th>Final</th>
+                            <th>SMS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in logs %}
+                        <tr>
+                            <td class="mono">{{ log.checked_at }}</td>
+                            <td class="mono result-cell">{{ log.fast_path_result or '—' }}</td>
+                            <td class="mono result-cell">{{ log.slow_path_result or '—' }}</td>
+                            <td>
+                                <span class="badge badge-final badge-{{ log.final_result or 'unknown' }}">
+                                    {{ (log.final_result or 'unknown')|upper }}
+                                </span>
+                            </td>
+                            <td class="mono">
+                                {% if log.sms_sent %}
+                                <span class="badge badge-on">YES ({{ log.sms_count }})</span>
+                                {% else %}
+                                <span class="badge badge-off">NO</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="empty">No checks logged yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <h2>CHANGE PASSWORD</h2>
+            <form method="post" action="{{ url_for('admin.change_password') }}" class="stack-form">
+                <label for="current_password">Current password</label>
+                <input type="password" id="current_password" name="current_password" required autocomplete="current-password">
+
+                <label for="new_password">New password</label>
+                <input type="password" id="new_password" name="new_password" required autocomplete="new-password">
+
+                <label for="confirm_password">Confirm new password</label>
+                <input type="password" id="confirm_password" name="confirm_password" required autocomplete="new-password">
+
+                <button type="submit" class="btn btn-primary">UPDATE PASSWORD</button>
+            </form>
+        </section>
+    </main>
+    {% endif %}
+</body>
+</html>
